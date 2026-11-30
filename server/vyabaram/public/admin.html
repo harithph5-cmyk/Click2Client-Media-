@@ -174,6 +174,9 @@
       cursor: pointer;
     }
     .lock-err { color: #dc2626; font-size: 12px; font-weight: 600; margin-top: 8px; min-height: 18px; }
+    .shop-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0; }
+    .shop-form label { font-size: 12px; font-weight: 700; }
+    .shop-form input { display: block; width: 100%; margin-top: 4px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 13px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -205,6 +208,28 @@
 
   <main class="wrap" id="adminMain" hidden>
     <div class="kpi-row" id="adminKpis"></div>
+
+    <div class="card" style="margin-bottom:20px">
+      <h2 style="font-size:16px">Create Shop Account</h2>
+      <div class="muted">Create the login here, then give the mobile number and password to the shop owner.</div>
+      <form id="createShopForm" autocomplete="off">
+        <div class="shop-form">
+          <label>Shop Name *<input name="business_name" required /></label>
+          <label>Owner Name *<input name="owner_name" required /></label>
+          <label>Mobile Number (10 digits) *<input name="phone" type="tel" required /></label>
+          <label>Password (min 6 chars) *<input name="password" type="text" minlength="6" required autocomplete="off" /></label>
+          <label>GST Number (Optional)<input name="gstin"  /></label>
+        </div>
+        <button type="submit" class="btn-unlock" style="width:auto;padding:10px 20px">Create Shop Account</button>
+      </form>
+      <div id="createShopMsg" role="status" style="font-size:13px;font-weight:600;margin-top:10px;white-space:pre-line"></div>
+      <div class="table-wrap" style="margin-top:14px">
+        <table>
+          <thead><tr><th>Shop</th><th>Owner</th><th>Login Mobile</th><th>Valid Until</th></tr></thead>
+          <tbody id="shopTableBody"></tbody>
+        </table>
+      </div>
+    </div>
 
     <div class="card">
       <div class="card-top">
@@ -343,8 +368,29 @@
           <div class="kpi" style="border-top-color:#d97706"><label>Monthly Revenue (Verified)</label><div class="val">₹${Number(st.monthly_revenue || 0).toLocaleString('en-IN')}</div></div>
         `;
         renderTable(allSubs);
+        const { shops = [] } = await adminFetch('/vyabaram/api/admin/shops');
+        document.getElementById('shopTableBody').innerHTML = shops.map(s =>
+          `<tr><td>${esc(s.business_name)}</td><td>${esc(s.owner_name)}</td><td>${esc(s.phone)}</td><td>${esc(s.subscription_valid_until)}</td></tr>`
+        ).join('') || '<tr><td colspan="4" class="muted">No shop accounts yet.</td></tr>';
       } catch { /* locked state handled */ }
     }
+
+    document.getElementById('createShopForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const form = e.target;
+      const msg = document.getElementById('createShopMsg');
+      const body = Object.fromEntries(new FormData(form));
+      msg.textContent = '';
+      try {
+        const data = await adminFetch('/vyabaram/api/admin/shops', { method: 'POST', body: JSON.stringify(body) });
+        msg.style.color = data.error ? '#dc2626' : '#166534';
+        if (data.error) { msg.textContent = data.error; return; }
+        // password is shown once, for handing over; only its hash is stored
+        msg.textContent = `Account created. Share these details:\nLogin: ${location.origin}/vyabaram/\nMobile: ${data.shop.phone}\nPassword: ${body.password}`;
+        form.reset();
+        loadAdmin();
+      } catch { /* locked state handled */ }
+    });
 
     document.getElementById('adminLoginForm').addEventListener('submit', async e => {
       e.preventDefault();
@@ -366,7 +412,10 @@
       loadAdmin();
     });
 
-    lockBtn.addEventListener('click', () => showLocked(''));
+    lockBtn.addEventListener('click', () => {
+      document.getElementById('createShopMsg').textContent = '';
+      showLocked('');
+    });
 
     document.getElementById('searchBox').addEventListener('input', e => {
       const q = e.target.value.trim().toLowerCase();

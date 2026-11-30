@@ -46,30 +46,25 @@ async function run() {
     assert.equal((await req(baseUrl, '/api/invoices')).status, 401);
     assert.equal((await req(baseUrl, '/api/settings')).status, 401);
 
-    // 3. Register Shop A & Shop B independently
-    const regA = await req(baseUrl, '/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({
-        business_name: 'Madurai Shop A',
-        owner_name: 'Owner A',
-        phone: '9842100001',
-        password: 'passwordA123'
-      })
-    });
-    assert.equal(regA.status, 201);
+    // 3. No public sign-up; only the admin creates shop accounts
+    assert.equal((await req(baseUrl, '/api/auth/register', { method: 'POST', body: '{}' })).status, 401);
+    assert.equal((await req(baseUrl, '/api/admin/shops', { method: 'POST', body: '{}' })).status, 401);
+    const bossLogin = await req(baseUrl, '/api/admin/login', { method: 'POST', body: JSON.stringify({ password: process.env.VYABARAM_ADMIN_PASSWORD }) });
+    const boss = { Authorization: `Bearer ${bossLogin.json.token}` };
+
+    const shopA = { business_name: 'Madurai Shop A', owner_name: 'Owner A', phone: '9842100001', password: 'passwordA123' };
+    assert.equal((await req(baseUrl, '/api/admin/shops', { method: 'POST', headers: boss, body: JSON.stringify(shopA) })).status, 201);
+    const regA = await req(baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify(shopA) });
+    assert.equal(regA.status, 200);
     const headersA = { Authorization: `Bearer ${regA.json.token}` };
 
-    const regB = await req(baseUrl, '/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({
-        business_name: 'Madurai Shop B',
-        owner_name: 'Owner B',
-        phone: '9842100002',
-        password: 'passwordB123'
-      })
-    });
-    assert.equal(regB.status, 201);
+    const shopB = { business_name: 'Madurai Shop B', owner_name: 'Owner B', phone: '9842100002', password: 'passwordB123' };
+    assert.equal((await req(baseUrl, '/api/admin/shops', { method: 'POST', headers: boss, body: JSON.stringify(shopB) })).status, 201);
+    const regB = await req(baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify(shopB) });
+    assert.equal(regB.status, 200);
     const headersB = { Authorization: `Bearer ${regB.json.token}` };
+    assert.equal((await req(baseUrl, '/api/admin/shops', { headers: headersA })).status, 401);
+    assert.equal((await req(baseUrl, '/api/admin/shops', { headers: boss })).json.shops.length, 2);
 
     // 4. Shop A creates product & GST invoice -> verify Shop B sees ZERO of Shop A's data
     const prodA = await req(baseUrl, '/api/products', {

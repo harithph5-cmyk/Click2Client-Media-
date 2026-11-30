@@ -286,47 +286,6 @@ async function handleApi(req, res, urlObj) {
     }
 
     // ==================== SHOP AUTHENTICATION ====================
-    if (method === 'POST' && pathname === '/api/auth/register') {
-      if (!checkRateLimit(`reg:${clientIp(req)}`, 15)) {
-        return sendJson(req, res, 429, { error: 'Too many signup attempts. Please try again later.' });
-      }
-      const b = await readBody(req);
-      const businessName = String(b.business_name || '').trim();
-      const ownerName = String(b.owner_name || '').trim();
-      const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
-      const password = String(b.password || '');
-
-      if (!businessName || phone.length < 10 || password.length < 6) {
-        return sendJson(req, res, 400, { error: 'Shop name, 10-digit mobile number, and password (min 6 chars) are required' });
-      }
-      const exists = db.prepare('SELECT id FROM shops WHERE phone = ?').get(phone);
-      if (exists) {
-        return sendJson(req, res, 409, { error: 'A shop with this mobile number already exists. Please sign in.' });
-      }
-
-      const trialEnd = isoDateDaysAhead(7);
-      const info = db.prepare(`
-        INSERT INTO shops (
-          business_name, business_name_ta, owner_name, shop_type, phone, password_hash,
-          gstin, address, subscription_plan, subscription_valid_until
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'vyabaram_149', ?)
-      `).run(
-        businessName,
-        String(b.business_name_ta || '').trim(),
-        ownerName || businessName,
-        String(b.shop_type || 'Grocery / Super Mart').trim(),
-        phone,
-        hashPassword(password),
-        String(b.gstin || '').trim().toUpperCase(),
-        String(b.address || 'Madurai, Tamil Nadu').trim(),
-        trialEnd
-      );
-
-      const shop = getShopProfile(db, info.lastInsertRowid);
-      const token = createToken({ role: 'shop', shopId: shop.id });
-      return sendJson(req, res, 201, { token, shop });
-    }
-
     if (method === 'POST' && pathname === '/api/auth/login') {
       if (!checkRateLimit(`login:${clientIp(req)}`, 20)) {
         return sendJson(req, res, 429, { error: 'Too many login attempts. Please wait 15 minutes.' });
@@ -359,6 +318,47 @@ async function handleApi(req, res, urlObj) {
       const adminPayload = verifyToken(extractBearer(req));
       if (!adminPayload || adminPayload.role !== 'admin') {
         return sendJson(req, res, 401, { error: 'Admin authentication required' });
+      }
+
+      if (method === 'POST' && pathname === '/api/admin/shops') {
+        const b = await readBody(req);
+        const businessName = String(b.business_name || '').trim();
+        const ownerName = String(b.owner_name || '').trim();
+        const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+        const password = String(b.password || '');
+  
+        if (!businessName || phone.length < 10 || password.length < 6) {
+          return sendJson(req, res, 400, { error: 'Shop name, 10-digit mobile number, and password (min 6 chars) are required' });
+        }
+        const exists = db.prepare('SELECT id FROM shops WHERE phone = ?').get(phone);
+        if (exists) {
+          return sendJson(req, res, 409, { error: 'A shop with this mobile number already exists. Use a different number.' });
+        }
+  
+        const trialEnd = isoDateDaysAhead(7);
+        const info = db.prepare(`
+          INSERT INTO shops (
+            business_name, business_name_ta, owner_name, shop_type, phone, password_hash,
+            gstin, address, subscription_plan, subscription_valid_until
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'vyabaram_149', ?)
+        `).run(
+          businessName,
+          String(b.business_name_ta || '').trim(),
+          ownerName || businessName,
+          String(b.shop_type || 'Grocery / Super Mart').trim(),
+          phone,
+          hashPassword(password),
+          String(b.gstin || '').trim().toUpperCase(),
+          String(b.address || 'Madurai, Tamil Nadu').trim(),
+          trialEnd
+        );
+  
+        return sendJson(req, res, 201, { shop: getShopProfile(db, info.lastInsertRowid) });
+      }
+
+      if (method === 'GET' && pathname === '/api/admin/shops') {
+        const shops = db.prepare('SELECT business_name, owner_name, phone, subscription_valid_until FROM shops ORDER BY id DESC').all();
+        return sendJson(req, res, 200, { shops });
       }
 
       const adminApproveMatch = pathname.match(/^\/api\/admin\/subscribers\/(\d+)\/(approve|reject)$/);

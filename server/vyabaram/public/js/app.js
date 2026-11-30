@@ -1991,28 +1991,17 @@
   // ==================== SHOP AUTH LIFECYCLE ====================
   const authOverlay = document.getElementById('authOverlay');
   const loginForm = document.getElementById('shopLoginForm');
-  const regForm = document.getElementById('shopRegisterForm');
-  const authTabLogin = document.getElementById('authTabLogin');
-  const authTabRegister = document.getElementById('authTabRegister');
   const authErrorMsg = document.getElementById('authErrorMsg');
 
-  function showAuthScreen(mode = 'login') {
+  function showAuthScreen() {
     authOverlay.hidden = false;
     authErrorMsg.textContent = '';
-    const isLogin = mode === 'login';
-    loginForm.hidden = !isLogin;
-    regForm.hidden = isLogin;
-    authTabLogin.classList.toggle('active', isLogin);
-    authTabRegister.classList.toggle('active', !isLogin);
   }
 
   function hideAuthScreen() {
     authOverlay.hidden = true;
     authErrorMsg.textContent = '';
   }
-
-  authTabLogin?.addEventListener('click', () => showAuthScreen('login'));
-  authTabRegister?.addEventListener('click', () => showAuthScreen('register'));
 
   loginForm?.addEventListener('submit', async e => {
     e.preventDefault();
@@ -2037,49 +2026,23 @@
     }
   });
 
-  regForm?.addEventListener('submit', async e => {
-    e.preventDefault();
-    authErrorMsg.textContent = '';
-    try {
-      const res = await request('/vyabaram/api/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({
-          business_name: document.getElementById('regBusinessName').value.trim(),
-          owner_name: document.getElementById('regOwnerName').value.trim(),
-          phone: document.getElementById('regPhone').value.trim(),
-          password: document.getElementById('regPassword').value,
-          gstin: document.getElementById('regGstin').value.trim()
-        })
-      });
-      setToken(res.token);
-      state.settings = res.shop || {};
-      shopSubtitleEl.textContent = shopDisplayName();
-      hideAuthScreen();
-      regForm.reset();
-      toast('Welcome to Vyabaram! Your private shop workspace is ready.');
-      navigate('dashboard');
-    } catch (err) {
-      authErrorMsg.textContent = err.message;
-    }
-  });
-
   document.getElementById('shopLogoutBtn')?.addEventListener('click', () => {
     setToken('');
     sessionStorage.removeItem('vyabaram_renewal_prompted');
     state.billItems = [];
     state.settings = {};
-    showAuthScreen('login');
+    showAuthScreen();
     toast('Signed out safely.');
   });
 
   window.addEventListener('vyabaram:unauthorized', () => {
-    showAuthScreen('login');
+    showAuthScreen();
   });
 
   async function bootApp() {
     setLang(getLang());
     if (!getToken()) {
-      showAuthScreen('login');
+      showAuthScreen();
       return;
     }
     try {
@@ -2088,7 +2051,7 @@
       navigate('dashboard');
       checkSubscriptionReminderOnStartup();
     } catch {
-      showAuthScreen('login');
+      showAuthScreen();
     }
   }
 
