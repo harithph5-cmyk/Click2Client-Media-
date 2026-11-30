@@ -357,8 +357,17 @@ async function handleApi(req, res, urlObj) {
       }
 
       if (method === 'GET' && pathname === '/api/admin/shops') {
-        const shops = db.prepare('SELECT business_name, owner_name, phone, subscription_valid_until FROM shops ORDER BY id DESC').all();
+        const shops = db.prepare('SELECT id, business_name, owner_name, phone, subscription_valid_until FROM shops ORDER BY id DESC').all();
         return sendJson(req, res, 200, { shops });
+      }
+
+      const resetMatch = pathname.match(/^\/api\/admin\/shops\/(\d+)\/password$/);
+      if (method === 'POST' && resetMatch) {
+        const password = String((await readBody(req)).password || '');
+        if (password.length < 6) return sendJson(req, res, 400, { error: 'Password must be at least 6 characters' });
+        const info = db.prepare('UPDATE shops SET password_hash = ? WHERE id = ?').run(hashPassword(password), Number(resetMatch[1]));
+        if (!info.changes) return sendJson(req, res, 404, { error: 'Shop not found' });
+        return sendJson(req, res, 200, { reset: true });
       }
 
       const adminApproveMatch = pathname.match(/^\/api\/admin\/subscribers\/(\d+)\/(approve|reject)$/);

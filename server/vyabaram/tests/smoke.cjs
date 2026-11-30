@@ -66,6 +66,16 @@ async function run() {
     assert.equal((await req(baseUrl, '/api/admin/shops', { headers: headersA })).status, 401);
     assert.equal((await req(baseUrl, '/api/admin/shops', { headers: boss })).json.shops.length, 2);
 
+    const shopId = (await req(baseUrl, '/api/admin/shops', { headers: boss })).json.shops.find(s => s.phone === shopB.phone).id;
+    const reset = (id, password, headers) => req(baseUrl, `/api/admin/shops/${id}/password`, { method: 'POST', headers, body: JSON.stringify({ password }) });
+    const login = async password => (await req(baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify({ phone: shopB.phone, password }) })).status;
+    assert.equal((await reset(shopId, 'newpass123', headersA)).status, 401);
+    assert.equal((await reset(shopId, '123', boss)).status, 400);
+    assert.equal((await reset(9999, 'newpass123', boss)).status, 404);
+    assert.equal((await reset(shopId, 'newpass123', boss)).status, 200);
+    assert.equal(await login(shopB.password), 401);
+    assert.equal(await login('newpass123'), 200);
+
     // 4. Shop A creates product & GST invoice -> verify Shop B sees ZERO of Shop A's data
     const prodA = await req(baseUrl, '/api/products', {
       method: 'POST',

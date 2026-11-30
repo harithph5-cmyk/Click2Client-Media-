@@ -225,7 +225,7 @@
       <div id="createShopMsg" role="status" style="font-size:13px;font-weight:600;margin-top:10px;white-space:pre-line"></div>
       <div class="table-wrap" style="margin-top:14px">
         <table>
-          <thead><tr><th>Shop</th><th>Owner</th><th>Login Mobile</th><th>Valid Until</th></tr></thead>
+          <thead><tr><th>Shop</th><th>Owner</th><th>Login Mobile</th><th>Valid Until</th><th>Password</th></tr></thead>
           <tbody id="shopTableBody"></tbody>
         </table>
       </div>
@@ -311,6 +311,16 @@
       loadAdmin();
     }
 
+    async function resetPassword(id, phone) {
+      const password = prompt(`New password for ${phone} (min 6 characters):`);
+      if (password === null) return;
+      const msg = document.getElementById('createShopMsg');
+      const data = await adminFetch(`/vyabaram/api/admin/shops/${id}/password`, { method: 'POST', body: JSON.stringify({ password }) });
+      msg.style.color = data.error ? '#dc2626' : '#166534';
+      msg.textContent = data.error || `Password reset. Share these details:\nLogin: ${location.origin}/vyabaram/\nMobile: ${phone}\nPassword: ${password}`;
+      msg.scrollIntoView({ block: 'center' });
+    }
+
     function renderTable(list) {
       const tbody = document.getElementById('subTableBody');
       if (!list.length) {
@@ -370,8 +380,8 @@
         renderTable(allSubs);
         const { shops = [] } = await adminFetch('/vyabaram/api/admin/shops');
         document.getElementById('shopTableBody').innerHTML = shops.map(s =>
-          `<tr><td>${esc(s.business_name)}</td><td>${esc(s.owner_name)}</td><td>${esc(s.phone)}</td><td>${esc(s.subscription_valid_until)}</td></tr>`
-        ).join('') || '<tr><td colspan="4" class="muted">No shop accounts yet.</td></tr>';
+          `<tr><td>${esc(s.business_name)}</td><td>${esc(s.owner_name)}</td><td>${esc(s.phone)}</td><td>${esc(s.subscription_valid_until)}</td><td><button type="button" class="btn-sm btn-approve" onclick="resetPassword(${Number(s.id)}, '${Number(s.phone)}')">Reset Password</button></td></tr>`
+        ).join('') || '<tr><td colspan="5" class="muted">No shop accounts yet.</td></tr>';
       } catch { /* locked state handled */ }
     }
 
