@@ -1,0 +1,172 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+// Isolated temp DB + clean multi-tenant production verification
+const tmpDb = path.join(os.tmpdir(), `vyabaram-test-${Date.now()}.db`);
+process.env.VYABARAM_DB_PATH = tmpDb;
+process.env.SEED_DEMO_DATA = 'false';
+process.env.VYABARAM_ADMIN_PASSWORD = 'test-admin-pass';
+
+const { createServer } = require('../server/index');
+
+async function req(baseUrl, pathname, options = {}) {
+  const res = await fetch(`${baseUrl}${pathname}`, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* non-json */ }
+  return { status: res.status, json, text, headers: res.headers };
+}
+
+async function run() {
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Public health, HTML, PWA manifest & square icons
+    const health = await req(baseUrl, '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.multi_tenant, true);
+    assert.equal(health.headers.get('x-frame-options'), 'DENY');
+
+    const manifest = await req(baseUrl, '/manifest.json');
+    assert.equal(manifest.status, 200);
+    assert.equal(manifest.json.icons[0].src, '/vyabaram/assets/icon-192.png');
+
+    // 2. Unauthenticated store APIs MUST be blocked (401)
+    assert.equal((await req(baseUrl, '/api/products')).status, 401);
+    assert.equal((await req(baseUrl, '/api/invoices')).status, 401);
+    assert.equal((await req(baseUrl, '/api/settings')).status, 401);
+
+    // 3. Register Shop A & Shop B independently
+    const regA = await req(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        business_name: 'Madurai Shop A',
+        owner_name: 'Owner A',
+        phone: '9842100001',
+        password: 'passwordA123'
+      })
+    });
+    assert.equal(regA.status, 201);
+    const headersA = { Authorization: `Bearer ${regA.json.token}` };
+
+    const regB = await req(baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        business_name: 'Madurai Shop B',
+        owner_name: 'Owner B',
+        phone: '9842100002',
+        password: 'passwordB123'
+      })
+    });
+    assert.equal(regB.status, 201);
+    const headersB = { Authorization: `Bearer ${regB.json.token}` };
+
+    // 4. Shop A creates product & GST invoice -> verify Shop B sees ZERO of Shop A's data
+    const prodA = await req(baseUrl, '/api/products', {
+      method: 'POST',
+      headers: headersA,
+      body: JSON.stringify({
+        name: 'Shop A Ponni Rice',
+        selling_price: 120,
+        purchase_price: 90,
+        gst_rate: 12,
+        stock_qty: 20
+      })
+    });
+    assert.equal(prodA.status, 201);
+    const prodId = prodA.json.product.id;
+
+    const invA = await req(baseUrl, '/api/invoices', {
+      method: 'POST',
+      headers: headersA,
+      body: JSON.stringify({
+        invoice_type: 'GST',
+        tax_mode: 'INTRA',
+        payment_mode: 'UPI',
+        items: [{ product_id: prodId, product_name: 'Shop A Ponni Rice', qty: 2, unit_price: 120, gst_rate: 12 }]
+      })
+    });
+    assert.equal(invA.status, 201);
+    assert.equal(invA.json.invoice.grand_total, 268.8);
+
+    // Cross-tenant isolation assertions
+    const prodsB = await req(baseUrl, '/api/products', { headers: headersB });
+    assert.equal(prodsB.json.products.length, 0);
+
+    const invsB = await req(baseUrl, '/api/invoices', { headers: headersB });
+    assert.equal(invsB.json.invoices.length, 0);
+
+    const stealInv = await req(baseUrl, `/api/invoices/${invA.json.invoice.id}`, { headers: headersB });
+    assert.equal(stealInv.status, 404);
+
+    // 5. Return bill restores stock for Shop A
+    const retA = await req(baseUrl, `/api/invoices/${invA.json.invoice.id}/action`, {
+      method: 'POST',
+      headers: headersA,
+      body: JSON.stringify({ action: 'RETURN', reason: 'Damaged pack', refund_amount: 268.8 })
+    });
+    assert.equal(retA.status, 200);
+    assert.equal(retA.json.invoice.bill_status, 'Returned');
+
+    const prodsAAfter = await req(baseUrl, '/api/products', { headers: headersA });
+    assert.equal(prodsAAfter.json.products[0].stock_qty, 20);
+
+    // 6. ₹149 Subscription payment -> Pending Verification -> Admin Approve
+    const badSub = await req(baseUrl, '/api/subscriptions/pay', {
+      method: 'POST',
+      headers: headersA,
+      body: JSON.stringify({ payment_method: 'UPI', payment_ref: '' })
+    });
+    assert.equal(badSub.status, 400);
+
+    const subA = await req(baseUrl, '/api/subscriptions/pay', {
+      method: 'POST',
+      headers: headersA,
+      body: JSON.stringify({ payment_method: 'UPI', payment_ref: '433412345678' })
+    });
+    assert.equal(subA.status, 201);
+    assert.equal(subA.json.status, 'Pending Verification');
+
+    // Admin lock check + approve
+    assert.equal((await req(baseUrl, '/api/admin/subscribers')).status, 401);
+    const adminLogin = await req(baseUrl, '/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ password: process.env.VYABARAM_ADMIN_PASSWORD })
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminHeaders = { Authorization: `Bearer ${adminLogin.json.token}` };
+
+    const adminSubs = await req(baseUrl, '/api/admin/subscribers', { headers: adminHeaders });
+    const pending = adminSubs.json.subscribers.find(s => s.status === 'Pending Approval');
+    assert.ok(pending);
+
+    const approve = await req(baseUrl, `/api/admin/subscribers/${pending.id}/approve`, {
+      method: 'POST',
+      headers: adminHeaders
+    });
+    assert.equal(approve.status, 200);
+    assert.equal(approve.json.approved, true);
+
+    console.log('ALL MULTI-TENANT PRODUCTION TESTS PASSED!');
+  } finally {
+    server.close();
+    try { fs.unlinkSync(tmpDb); } catch { /* ignore */ }
+    try { fs.unlinkSync(`${tmpDb}-wal`); } catch { /* ignore */ }
+    try { fs.unlinkSync(`${tmpDb}-shm`); } catch { /* ignore */ }
+  }
+}
+
+run().catch(err => {
+  console.error('TEST FAILED:', err);
+  process.exit(1);
+});

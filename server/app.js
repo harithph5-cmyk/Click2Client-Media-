@@ -7,6 +7,7 @@
 //    budget, and writes its progress to the DB, which the browser polls.
 
 import express from 'express';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { waitUntil } from '@vercel/functions';
@@ -36,6 +37,19 @@ const pub = path.join(here, '..', 'public');
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+// Vyabaram (shop billing app) at /vyabaram. Loaded lazily so a problem there never takes the website down;
+// mounted before express.json() because it reads its own request bodies.
+let vyabaram;
+app.use('/vyabaram', (req, res) => {
+  if (req.originalUrl.split('?')[0] === '/vyabaram') return res.redirect(301, '/vyabaram/');
+  try {
+    vyabaram ||= createRequire(import.meta.url)('./vyabaram/server/index.js').handler;
+    vyabaram(req, res);
+  } catch (e) {
+    console.error('[vyabaram] failed:', e);
+    res.status(503).send('Vyabaram is temporarily unavailable.');
+  }
+});
 app.use(express.json({ limit: '1.5mb', verify: (req, _res, buf) => { if (req.url.startsWith('/api/webhooks/')) req.rawBody = buf; } })); // QR upload in settings; raw body kept only for webhook signatures
 // Audit prices are editable in the admin; keep this instance's copy fresh (cached 30 s).
 app.use((req, res, next) => { refreshPricing().finally(next); });

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vyabaram" />
+  <title>Vyabaram – Smart Business Management | உங்கள் வியாபாரம், உங்கள் கையில்!</title>
+  <link rel="manifest" href="/vyabaram/manifest.json" />
+  <link rel="icon" type="image/png" href="/vyabaram/assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="/vyabaram/assets/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/vyabaram/css/styles.css" />
+</head>
+<body>
+  <!-- Shop Owner Authentication Overlay -->
+  <div class="auth-overlay" id="authOverlay" hidden>
+    <div class="auth-card">
+      <div class="auth-logo-box">
+        <img src="/vyabaram/assets/logo.jpg" alt="Vyabaram" />
+      </div>
+      <div class="tabs" style="width:100%;margin-bottom:14px">
+        <button type="button" class="tab-btn active" id="authTabLogin" style="flex:1">Sign In</button>
+        <button type="button" class="tab-btn" id="authTabRegister" style="flex:1">New Shop Sign-Up</button>
+      </div>
+
+      <form id="shopLoginForm">
+        <div class="form-group" style="margin-bottom:10px">
+          <label>Mobile Number</label>
+          <input type="tel" id="loginPhone" placeholder="10-digit mobile (Demo: 9842100123)" required />
+        </div>
+        <div class="form-group" style="margin-bottom:12px">
+          <label>Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;font-size:14px">Sign In to My Shop</button>
+      </form>
+
+      <form id="shopRegisterForm" hidden>
+        <div class="form-group" style="margin-bottom:8px">
+          <label>Shop Name *</label>
+          <input type="text" id="regBusinessName" placeholder="e.g., Sri Murugan Stores" required />
+        </div>
+        <div class="form-group" style="margin-bottom:8px">
+          <label>Owner Name *</label>
+          <input type="text" id="regOwnerName" placeholder="Your Name" required />
+        </div>
+        <div class="form-group" style="margin-bottom:8px">
+          <label>Mobile Number (10 digits) *</label>
+          <input type="tel" id="regPhone" placeholder="98421XXXXX" required />
+        </div>
+        <div class="form-group" style="margin-bottom:8px">
+          <label>Create Password (min 6 chars) *</label>
+          <input type="password" id="regPassword" placeholder="Create a secure password" minlength="6" required />
+        </div>
+        <div class="form-group" style="margin-bottom:12px">
+          <label>GST Number (Optional)</label>
+          <input type="text" id="regGstin" placeholder="33XXXXX... (Leave blank if Non-GST)" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;font-size:14px">Create Free Shop Account</button>
+      </form>
+
+      <div id="authErrorMsg" style="color:var(--danger);font-size:12px;font-weight:600;margin-top:10px;text-align:center;min-height:18px"></div>
+      <div class="muted" style="text-align:center;margin-top:8px">Every shop gets its own private, isolated workspace.</div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo-wrap">
+          <img src="/vyabaram/assets/logo.jpg" alt="Vyabaram – Smart Business Management" class="brand-logo-img" />
+        </div>
+        <span class="brand-tagline" data-i18n="tagline">Ungal Vyabaram, Ungal Kaiyil!</span>
+      </div>
+
+      <nav class="nav-menu" id="navMenu">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">📊</span>
+          <span data-i18n="nav_dashboard">Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="billing">
+          <span class="nav-icon">🧾</span>
+          <span data-i18n="nav_billing">Smart Billing</span>
+        </button>
+        <button class="nav-item" data-view="inventory">
+          <span class="nav-icon">📦</span>
+          <span data-i18n="nav_inventory">Inventory</span>
+          <span class="nav-badge" id="lowStockBadge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="suppliers">
+          <span class="nav-icon">🚚</span>
+          <span data-i18n="nav_suppliers">Suppliers</span>
+        </button>
+        <button class="nav-item" data-view="expenses">
+          <span class="nav-icon">💸</span>
+          <span data-i18n="nav_expenses">Expenses</span>
+        </button>
+        <button class="nav-item" data-view="insights">
+          <span class="nav-icon">✨</span>
+          <span data-i18n="nav_insights">AI Insights</span>
+        </button>
+        <button class="nav-item" data-view="reports">
+          <span class="nav-icon">📈</span>
+          <span data-i18n="nav_reports">Reports</span>
+        </button>
+        <button class="nav-item" data-view="subscriptions">
+          <span class="nav-icon">💎</span>
+          <span data-i18n="nav_subscriptions">Subscriptions</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon">👤</span>
+          <span data-i18n="nav_settings">My Shop Profile</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="location-pill">📍 Madurai, Tamil Nadu</div>
+        <div class="footer-slogan" data-i18n="footer_slogan">Grow Smarter. Manage Better. Earn Better.</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+          <a href="/vyabaram/admin" class="admin-footer-link" style="margin-top:0">🛡️ Admin ↗</a>
+          <button type="button" id="shopLogoutBtn" class="admin-footer-link" style="margin-top:0;background:none;border:none;cursor:pointer;color:#fca5a5">🚪 Logout</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="menuToggle" aria-label="Toggle menu">☰</button>
+          <div>
+            <h2 id="pageTitle" data-i18n="nav_dashboard">Dashboard</h2>
+            <p class="shop-subtitle" id="shopSubtitle">Meenakshi Super Mart & Traders</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button class="btn btn-install btn-sm" id="installAppBtn">
+            <span class="install-pulse"></span>
+            <span>📲 Install App</span>
+          </button>
+          <button class="btn btn-primary btn-sm" id="quickNewBillBtn">
+            + <span data-i18n="new_invoice">New Invoice</span>
+          </button>
+          <div class="lang-switch" role="group" aria-label="Language switch">
+            <button class="lang-btn active" data-lang="en">EN</button>
+            <button class="lang-btn" data-lang="ta">தமிழ்</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="content" id="appContent">
+        <div class="loading-state">Loading Vyabaram...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Drawer Backdrop -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Mobile navigation">
+    <button class="bnav-item active" data-view="dashboard">
+      <span>📊</span>
+      <small data-i18n="nav_dashboard">Home</small>
+    </button>
+    <button class="bnav-item" data-view="billing">
+      <span>🧾</span>
+      <small>Bill</small>
+    </button>
+    <button class="bnav-item" data-view="inventory">
+      <span>📦</span>
+      <small data-i18n="nav_inventory">Stock</small>
+    </button>
+    <button class="bnav-item" data-view="expenses">
+      <span>💸</span>
+      <small data-i18n="nav_expenses">Expense</small>
+    </button>
+    <button class="bnav-item" id="mobileMoreBtn">
+      <span>☰</span>
+      <small>More</small>
+    </button>
+  </nav>
+
+  <!-- Modal Backdrop -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal-dialog" id="modalDialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button class="icon-btn" id="modalClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/vyabaram/js/i18n.js"></script>
+  <script src="/vyabaram/js/api.js"></script>
+  <script src="/vyabaram/js/app.js"></script>
+</body>
+</html>
