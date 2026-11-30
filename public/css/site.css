@@ -2020,3 +2020,9 @@ details[open] .tl-chevron { transform: rotate(180deg); }
   .about-grid > .reveal:first-child > p:not(.lede), .about-grid > .reveal:first-child > .chips,
   .why-grid > .reveal:first-child > .why-list { order: 3; }
 }
+
+/* Service-page guides */
+.bl-prose { margin-left: auto; margin-right: auto; overflow-wrap: break-word; }
+.bl-prose table { width: 100%; display: block; overflow-x: auto; border-collapse: collapse; font-size: 15px; }
+.bl-prose th, .bl-prose td { border: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; }
+.bl-prose th { color: var(--ink); background: var(--surface-2); }

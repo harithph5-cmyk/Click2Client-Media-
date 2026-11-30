@@ -51,6 +51,16 @@ app.use((req, res, next) => {
   next();
 });
 
+// One URL per page (SEO): www → apex, and no trailing slash or capitals on public pages.
+// Only known page shapes are redirected, so this can never send a visitor off-site.
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (req.hostname === 'www.click2clientmedia.com') return res.redirect(301, `https://click2clientmedia.com${req.originalUrl}`);
+  const tidy = req.path.toLowerCase().replace(/(.)\/$/, '$1');
+  if (tidy !== req.path && (Object.values(PAGES).some((p) => p.path === tidy) || /^\/(blog|seo-tools)\/[a-z0-9-]+$/.test(tidy))) return res.redirect(301, tidy + req.url.slice(req.path.length));
+  next();
+});
+
 // Wrap async handlers so rejected promises reach the error handler.
 const h = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -498,7 +508,6 @@ for (const [id, p] of Object.entries(PAGES)) {
   app.get(p.path, h(async (req, res) => res.set({ 'x-robots-tag': 'index, follow, max-image-preview:large', 'cache-control': 'public, s-maxage=60, stale-while-revalidate=600' }).type('html').send(await renderPage(id, req))));
 }
 app.get(['/index.html', '/home'], (req, res) => res.redirect(301, '/'));
-app.get(['/seo-audit/', '/services/', '/enquire/'], (req, res) => res.redirect(301, req.path.replace(/\/$/, '')));
 // Analytics loader used by every public page. Loads nothing unless a GA4 or
 // GTM ID is set in Admin → Settings. Exposes window.c2cTrack(event, params)
 // and auto-tracks WhatsApp and phone clicks.
@@ -509,7 +518,7 @@ app.get('/analytics.js', h(async (req, res) => {
 if(c.gtm){w.dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});var g=d.createElement('script');g.async=true;g.src='https://www.googletagmanager.com/gtm.js?id='+c.gtm;d.head.appendChild(g);}
 if(c.ga4){var s=d.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+c.ga4;d.head.appendChild(s);w.gtag=function(){w.dataLayer.push(arguments);};w.gtag('js',new Date());w.gtag('config',c.ga4);}
 w.c2cTrack=function(n,p){p=p||{};try{w.dataLayer.push(Object.assign({event:n},p));if(c.ga4&&w.gtag)w.gtag('event',n,p);}catch(e){}};
-d.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target:null;if(!t)return;if(t.closest('a[href*="wa.me/"]'))w.c2cTrack('whatsapp_click',{link_location:location.pathname});else if(t.closest('a[href^="tel:"]'))w.c2cTrack('phone_click',{link_location:location.pathname});},true);})();`);
+d.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target:null;if(!t)return;if(t.closest('a[href*="wa.me/"]'))w.c2cTrack('whatsapp_click',{link_location:location.pathname});else if(t.closest('a[href^="tel:"]'))w.c2cTrack('phone_click',{link_location:location.pathname});else if(t.closest('a[href^="/enquire"]'))w.c2cTrack('consultation_click',{link_location:location.pathname});},true);})();`);
 }));
 
 // Free SEO tool pages

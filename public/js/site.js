@@ -72,6 +72,7 @@ if (freeForm) {
         const r = await api('/public/audits/free', { method: 'POST', body: Object.fromEntries(new FormData(freeForm)) });
         track('audit_form_submit', { audit_tier: 'free', conversion_source: 'free_audit' });
         track('audit_started', { audit_plan: 'free' });
+        track('audit_start', { audit_plan: 'free' });
         track('generate_lead', { lead_source: 'free_audit' });
         location.href = `/audit/${encodeURIComponent(r.id)}${r.existing ? '?existing=1' : ''}`;
       } catch (ex) { showMsg(freeForm, ex.message); }
@@ -101,6 +102,7 @@ if (enquiry) {
         // Qualification answers travel with the message, so the CRM and WhatsApp both show them.
         data.message = [data.message, data.budget && 'Budget: ' + data.budget, data.start && 'Start: ' + data.start].filter(Boolean).join('\n');
         await api('/public/leads', { method: 'POST', body: { ...data, source: enquiry.dataset.source || 'enquiry_page' } });
+        track('form_submit', { form_id: enquiry.dataset.source || 'enquiry_page' });
         track('generate_lead', { lead_source: enquiry.dataset.source || 'enquiry_page', service: data.service || '' });
         enquiry.reset();
         // Hand the enquiry straight to WhatsApp so it reaches the team instantly.

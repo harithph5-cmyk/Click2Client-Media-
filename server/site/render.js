@@ -45,7 +45,7 @@ export const siteUrl = (req) => config.publicUrl || `${req.protocol}://${req.get
 
 export const PAGES = {
   ...LANDING_PAGES,
-  home: { path: '/', file: 'home', title: 'SEO & Digital Marketing Agency in Madurai | Click2Client', description: 'Digital growth agency in Madurai for SEO, local SEO, AEO, GEO, websites and digital marketing. Start with a free SEO audit of your website.', priority: '1.0' },
+  home: { path: '/', file: 'home', title: 'SEO Agency in Madurai | AEO, GEO & Digital Growth', description: 'Click2Client Media is a digital growth agency in Madurai offering SEO, Local SEO, AEO, GEO, website development and digital marketing.', priority: '1.0' },
   audit: { path: '/seo-audit', file: 'seo-audit', title: 'Free SEO Audit Tool & Website SEO Analysis | Click2Client', description: "Analyze your website with Click2Client Media's SEO audit tool. Find technical, on-page and performance issues with 10, 25 and 50-page SEO audits.", priority: '0.9', crumb: 'SEO Audit' },
   seoTools: { path: '/seo-tools', file: 'seo-tools', nav: 'audit', title: '15 Free SEO Tools: Checker, Meta & Schema | Click2Client', description: 'Free SEO tools to check your website: SEO checker, meta tags, headings, image ALT, canonical, robots.txt, sitemap, schema and Open Graph.', priority: '0.9', crumb: 'SEO Tools' },
   courses: { path: '/courses', file: 'courses', title: 'SEO & Digital Marketing Courses Online | Click2Client', description: 'Online SEO and digital marketing courses with AI, GEO and AEO training, plus an AI and business automation course. Live online options and practical projects.', priority: '0.8', crumb: 'Courses' },
@@ -74,16 +74,17 @@ function schemaFor(id, s, base, p = PAGES[id]) {
     areaServed: [{ '@type': 'Country', name: 'India' }, 'Worldwide'],
     sameAs: [s.instagram, s.facebook].filter(Boolean),
     knowsAbout: ['Search Engine Optimization', 'Local SEO', 'Answer Engine Optimization', 'Generative Engine Optimization', 'Digital Marketing', 'Website Development', 'Performance Marketing', 'UI/UX Design', 'Web Applications'],
-    founder: { '@type': 'Person', name: 'Hari', jobTitle: 'Founder', image: `${base}/img/founder-hari.webp` },
+    founder: { '@type': 'Person', '@id': `${base}/#founder`, url: `${base}/about`, name: 'Hari', jobTitle: 'Founder', image: `${base}/img/founder-hari.webp` },
   };
   const graph = [org, { '@type': 'WebSite', '@id': `${base}/#website`, url: `${base}/`, name: s.companyName, publisher: { '@id': `${base}/#organization` } }];
+  graph.push({ '@type': 'WebPage', '@id': `${base}${p.path}#webpage`, url: `${base}${p.path}`, name: p.title, description: p.description, isPartOf: { '@id': `${base}/#website` }, about: { '@id': `${base}/#organization` } });
   if (p.post) {
     graph.push({ '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/` }, { '@type': 'ListItem', position: 2, name: 'Blog', item: `${base}/blog` }, { '@type': 'ListItem', position: 3, name: p.post.title, item: `${base}${p.path}` }] });
     graph.push({ '@type': 'BlogPosting', headline: p.post.title, description: p.description, datePublished: p.post.date, dateModified: p.post.updated || p.post.date, author: { '@type': 'Person', name: p.post.author || 'Hari' }, publisher: { '@id': `${base}/#organization` }, mainEntityOfPage: `${base}${p.path}`, ...(p.image ? { image: p.image } : {}), ...(p.post.tags?.length ? { keywords: p.post.tags.join(', ') } : {}) });
     if (p.post.faqs?.length) graph.push({ '@type': 'FAQPage', mainEntity: p.post.faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
   } else if (p.trail) {
     graph.push({ '@type': 'BreadcrumbList', itemListElement: p.trail.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.name, item: `${base}${t.path}` })) });
-    if (Array.isArray(p.extraSchema)) graph.push(...p.extraSchema);
+    if (Array.isArray(p.extraSchema)) graph.push(...p.extraSchema.map((x) => (x['@type'] === 'Service' ? { ...x, provider: { '@id': `${base}/#organization` } } : x)));
     else if (p.extraSchema) graph.push(p.extraSchema);
   } else if (p.crumb) graph.push({ '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: `${base}/` }, { '@type': 'ListItem', position: 2, name: p.crumb, item: `${base}${p.path}` }] });
   if (id === 'audit') {
@@ -195,11 +196,18 @@ export async function renderPage(id, req, override = {}) {
   return html;
 }
 
+/** Drops an on-site blog canonical that matches no published post: it would point search engines at a 404. */
+export async function validCanonical(url, base, posts) {
+  if (!url || !url.startsWith(`${base}/blog/`)) return url;
+  const list = posts || (await publishedPosts().catch(() => []));
+  return list.some((p) => url === `${base}/blog/${p.id}`) ? url : '';
+}
+
 /** A published blog post, rendered with the shared head/header/footer. */
 export async function renderPost(req, post) {
   const base = siteUrl(req);
   const v = await postVars(post, base);
-  const page = { path: `/blog/${post.id}`, file: 'blog-post', nav: 'blog', title: post.metaTitle || `${post.title} | Click2Client Media Blog`, description: post.metaDescription || post.excerpt || post.title, canonical: post.canonical, post, image: post.cover ? v.ogImage : '' };
+  const page = { path: `/blog/${post.id}`, file: 'blog-post', nav: 'blog', title: post.metaTitle || `${post.title} | Click2Client Media Blog`, description: post.metaDescription || post.excerpt || post.title, canonical: await validCanonical(post.canonical, base), post, image: post.cover ? v.ogImage : '' };
   return renderPage('blogPost', req, { page, vars: v });
 }
 
@@ -249,12 +257,11 @@ export async function renderTool(req, tool) {
 
 export async function sitemap(req) {
   const base = siteUrl(req);
-  const today = new Date().toISOString().slice(0, 10);
   const posts = await publishedPosts().catch(() => []);
   const urls = [
-    ...Object.values(PAGES).map((p) => `  <url><loc>${base}${p.path}</loc><lastmod>${today}</lastmod><priority>${p.priority}</priority></url>`),
+    ...Object.values(PAGES).map((p) => `  <url><loc>${base}${p.path}</loc><priority>${p.priority}</priority></url>`),
     ...posts.map((p) => `  <url><loc>${base}/blog/${p.id}</loc><lastmod>${(p.updated || p.date).slice(0, 10)}</lastmod><priority>0.7</priority></url>`),
-    ...TOOLS.filter((t) => t.live).map((t) => `  <url><loc>${base}/seo-tools/${t.slug}</loc><lastmod>${today}</lastmod><priority>0.7</priority></url>`),
+    ...TOOLS.filter((t) => t.live).map((t) => `  <url><loc>${base}/seo-tools/${t.slug}</loc><priority>0.7</priority></url>`),
   ].join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }

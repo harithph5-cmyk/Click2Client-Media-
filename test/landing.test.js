@@ -18,3 +18,25 @@ for (const [id, p] of Object.entries(LANDING_PAGES)) {
     assert.ok((await sitemap(req)).includes(`${p.path}</loc>`) && PAGES[id]);
   });
 }
+
+test('an on-site blog canonical that matches no post is dropped', async () => {
+  const { validCanonical } = await import('../server/site/render.js');
+  const base = 'https://click2clientmedia.com';
+  const posts = [{ id: 'real' }];
+  assert.equal(await validCanonical(`${base}/blog/missing`, base, posts), '');
+  assert.equal(await validCanonical(`${base}/blog/real`, base, posts), `${base}/blog/real`);
+  assert.equal(await validCanonical('https://example.com/a', base, posts), 'https://example.com/a');
+});
+
+test('duplicate URL forms redirect, and never off-site', async () => {
+  const { default: app } = await import('../server/app.js');
+  const server = app.listen(0);
+  const get = (p) => fetch(`http://127.0.0.1:${server.address().port}${p}`, { redirect: 'manual' });
+  try {
+    for (const [from, to] of [['/services/', '/services'], ['/GEO-Services', '/geo-services'], ['/about/?a=1', '/about?a=1']]) {
+      const r = await get(from);
+      assert.deepEqual([r.status, r.headers.get('location')], [301, to]);
+    }
+    assert.equal((await get('//evil.example/')).headers.get('location'), null);
+  } finally { server.close(); }
+});

@@ -23,6 +23,15 @@ function stage(o) {
 }
 
 function render(o) {
+  // Count a purchase only once the team has verified the payment (once per order on this device).
+  if (o.paymentStatus === 'verified') {
+    try {
+      if (!localStorage.getItem('c2c_paid_' + o.ref)) {
+        localStorage.setItem('c2c_paid_' + o.ref, '1');
+        track('audit_purchase', { transaction_id: o.ref, value: o.amount, currency: 'INR', audit_plan: o.plan });
+      }
+    } catch {}
+  }
   const st = stage(o);
   const chip = { pending: ['pending', 'Payment Pending'], screenshot_received: ['verifying', 'Under Verification'], under_verification: ['verifying', 'Under Verification'], verified: ['verified', 'Payment Verified'], rejected: ['rejected', 'Payment Rejected'] }[o.paymentStatus];
   let main;
