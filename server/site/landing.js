@@ -301,6 +301,22 @@ const LANDING = {
   },
 };
 
+// Hero illustration per page (public/img/illustrations).
+const ART = {
+  seoMadurai: ['seo-services', 'A business reaching the top of search results'],
+  localSeoMadurai: ['local-seo', 'A business pinned on the map with call and WhatsApp buttons'],
+  webMadurai: ['website-development', 'A responsive website on laptop and phone'],
+  marketingMadurai: ['digital-marketing', 'Social media ads and a campaign dashboard'],
+  aeoGeo: ['aeo-answers', 'A customer question answered directly'],
+  geo: ['geo-entity', 'A brand connected to its sources and AI answers'],
+  wordpress: ['wordpress', 'A website editor with content blocks'],
+  ecommerce: ['ecommerce', 'An online store with cart and checkout'],
+  googleAds: ['google-ads', 'A sponsored search result with call tracking'],
+  metaAds: ['meta-ads', 'A social media ad that starts a WhatsApp chat'],
+  uiux: ['digital-presence', 'Interface layouts across devices'],
+  crm: ['crm-pipeline', 'Leads moving through a sales pipeline'],
+};
+
 const list = (items) => items.map((i) => `<li>${esc(i)}</li>`).join('');
 
 /** Entries for PAGES in render.js. */
@@ -320,6 +336,8 @@ export const LANDING_PAGES = Object.fromEntries(Object.entries(LANDING).map(([id
   ],
   vars: {
     'lp.crumb': esc(p.crumb),
+    'lp.art': ART[id][0],
+    'lp.artAlt': esc(ART[id][1]),
     'lp.h1': esc(p.h1),
     'lp.answer': esc(p.answer),
     'lp.includes': p.includes.map(([h, items]) => `<article class="svc"><h3>${esc(h)}</h3><ul>${list(items)}</ul></article>`).join(''),

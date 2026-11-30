@@ -40,3 +40,11 @@ test('duplicate URL forms redirect, and never off-site', async () => {
     assert.equal((await get('//evil.example/')).headers.get('location'), null);
   } finally { server.close(); }
 });
+
+test('every service page shows an illustration that exists', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const id of Object.keys(LANDING_PAGES)) {
+    const src = /src="(\/img\/illustrations\/[^"]+)"/.exec(await renderPage(id, req))?.[1];
+    assert.ok(src && existsSync(`public${src}`), `${id}: ${src}`);
+  }
+});
