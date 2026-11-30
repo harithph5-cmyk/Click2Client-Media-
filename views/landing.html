@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<!--#include head-->
+</head>
+<body>
+<!--#include header-->
+<main id="main">
+
+<section class="page-hero">
+  <div class="wrap">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/services">Services</a> / {{lp.crumb}}</nav>
+    <h1>{{lp.h1}}</h1>
+    <p class="lede">{{lp.answer}}</p>
+    <div class="row wrap-row" style="margin-top:26px">
+      <a class="btn primary lg" href="{{whatsappHref}}" target="_blank" rel="noopener">Chat on WhatsApp</a>
+      <a class="btn outline lg" href="/seo-audit#free-audit">Get a Free Website Audit</a>
+    </div>
+  </div>
+</section>
+
+<section class="section tight" aria-labelledby="lp-inc">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="lp-inc">What is included</h2></div>
+    <div class="svc-grid">{{lp.includes}}</div>
+    <h3 style="font:700 22px var(--display);margin:40px 0 10px">Who this is for</h3>
+    <p class="lede">{{lp.fits}}</p>
+  </div>
+</section>
+
+<section class="section tight tint" aria-labelledby="lp-how">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="lp-how">How we work</h2></div>
+    <ol class="pr-steps">{{lp.steps}}</ol>
+  </div>
+</section>
+
+<section class="section tight" aria-labelledby="lp-faq">
+  <div class="wrap faq-wrap">
+    <div class="sec-head"><h2 id="lp-faq">Questions we get asked</h2><p>Click2Client Media is based in {{city}}, Tamil Nadu. Call or WhatsApp <a href="{{phoneHref}}">{{phone}}</a>.</p></div>
+    <div class="faq">{{lp.faqs}}</div>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap">
+    <div class="cta-final">
+      <div><h2>Tell us about your business</h2><p style="margin-top:14px;font-size:17px">We reply with honest next steps, usually within one working day.</p></div>
+      <div class="row wrap-row" style="justify-content:flex-end"><a class="btn white lg" href="/enquire#service={{lp.service}}">Send an Enquiry</a><a class="btn glass lg" href="{{whatsappHref}}" target="_blank" rel="noopener">WhatsApp Us</a></div>
+    </div>
+    <h3 style="font:700 18px var(--display);margin:36px 0 12px">Other services</h3>
+    <div class="row wrap-row">{{lp.related}}</div>
+  </div>
+</section>
+</main>
+<!--#include footer-->
+</body>
+</html>

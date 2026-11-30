@@ -15,6 +15,7 @@ import { faqHtml, faqSchema, hasFaq } from './faq.js';
 import { hubVars, toolVars, TOOLS } from '../tools.js';
 import { getEdits, applyEdits } from '../pages.js';
 import { TOOL_CONTENT } from './tools-content.js';
+import { LANDING_PAGES } from './landing.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const VIEWS = path.join(here, '..', '..', 'views');
@@ -43,7 +44,8 @@ export async function siteSettings() {
 export const siteUrl = (req) => config.publicUrl || `${req.protocol}://${req.get('host')}`;
 
 export const PAGES = {
-  home: { path: '/', file: 'home', title: 'Digital Marketing & SEO Agency in India | Click2Client', description: 'Click2Client Media is a digital marketing agency in Madurai, India. Grow with SEO, performance marketing and high-converting websites. Free SEO audit.', priority: '1.0' },
+  ...LANDING_PAGES,
+  home: { path: '/', file: 'home', title: 'SEO & Digital Marketing Agency in Madurai | Click2Client', description: 'Digital growth agency in Madurai for SEO, local SEO, AEO, GEO, websites and digital marketing. Start with a free SEO audit of your website.', priority: '1.0' },
   audit: { path: '/seo-audit', file: 'seo-audit', title: 'Free SEO Audit Tool & Website SEO Analysis | Click2Client', description: "Analyze your website with Click2Client Media's SEO audit tool. Find technical, on-page and performance issues with 10, 25 and 50-page SEO audits.", priority: '0.9', crumb: 'SEO Audit' },
   seoTools: { path: '/seo-tools', file: 'seo-tools', nav: 'audit', title: '15 Free SEO Tools: Checker, Meta & Schema | Click2Client', description: 'Free SEO tools to check your website: SEO checker, meta tags, headings, image ALT, canonical, robots.txt, sitemap, schema and Open Graph.', priority: '0.9', crumb: 'SEO Tools' },
   courses: { path: '/courses', file: 'courses', title: 'SEO & Digital Marketing Courses Online | Click2Client', description: 'Online SEO and digital marketing courses with AI, GEO and AEO training, plus an AI and business automation course. Live online options and practical projects.', priority: '0.8', crumb: 'Courses' },
@@ -71,7 +73,7 @@ function schemaFor(id, s, base, p = PAGES[id]) {
     address: { '@type': 'PostalAddress', addressLocality: s.city, addressRegion: s.region, addressCountry: 'IN' },
     areaServed: [{ '@type': 'Country', name: 'India' }, 'Worldwide'],
     sameAs: [s.instagram, s.facebook].filter(Boolean),
-    knowsAbout: ['Search Engine Optimization', 'Digital Marketing', 'Website Development', 'Performance Marketing', 'UI/UX Design', 'Web Applications'],
+    knowsAbout: ['Search Engine Optimization', 'Local SEO', 'Answer Engine Optimization', 'Generative Engine Optimization', 'Digital Marketing', 'Website Development', 'Performance Marketing', 'UI/UX Design', 'Web Applications'],
     founder: { '@type': 'Person', name: 'Hari', jobTitle: 'Founder', image: `${base}/img/founder-hari.webp` },
   };
   const graph = [org, { '@type': 'WebSite', '@id': `${base}/#website`, url: `${base}/`, name: s.companyName, publisher: { '@id': `${base}/#organization` } }];
@@ -160,7 +162,7 @@ export async function renderPage(id, req, override = {}) {
     'company': esc(s.companyName),
     'phone': esc(s.phone),
     'phoneHref': esc('tel:' + tel),
-    'whatsappHref': esc(`https://wa.me/${wa}?text=${encodeURIComponent('Hi Click2Client Media, I would like to know more about your services.')}`),
+    'whatsappHref': esc(`https://wa.me/${wa}?text=${encodeURIComponent(p.waText || 'Hi Click2Client Media, I would like to know more about your services.')}`),
     'email': esc(s.email),
     'instagram': esc(s.instagram),
     'facebook': esc(s.facebook),
@@ -185,7 +187,7 @@ export async function renderPage(id, req, override = {}) {
   if (id === 'seoTools') Object.assign(vars, hubVars());
   if (id === 'home') Object.assign(vars, await homeContentVars());
   if (id === 'blog') Object.assign(vars, await blogListVars());
-  Object.assign(vars, override.vars);
+  Object.assign(vars, p.vars, override.vars);
   let html = read(p.file);
   html = html.replace(/<!--#include (\w+)-->/g, (_, n) => read('_' + n));
   html = applyEdits(html, edits);
@@ -263,7 +265,7 @@ export async function llmsTxt(req) {
   const s = await siteSettings();
   const posts = await publishedPosts().catch(() => []);
   const line = (url, title, desc) => `- [${title}](${base}${url})${desc ? `: ${desc}` : ''}`;
-  const pages = ['services', 'audit', 'seoTools', 'courses', 'about', 'blog', 'enquire'].map((k) => PAGES[k]).filter(Boolean);
+  const pages = [...Object.keys(LANDING_PAGES), 'services', 'audit', 'seoTools', 'courses', 'about', 'blog', 'enquire'].map((k) => PAGES[k]).filter(Boolean);
   return [
     `# ${s.companyName}`,
     '',

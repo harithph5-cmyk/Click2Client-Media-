@@ -92,11 +92,14 @@ if (enquiry) {
     if (![...sel.options].some((o) => o.value === svc || o.text === svc)) sel.add(new Option(svc, svc));
     sel.value = svc;
   }
+  enquiry.addEventListener('focusin', () => track('form_start', { form_id: enquiry.dataset.source || 'enquiry_page' }), { once: true });
   enquiry.addEventListener('submit', (e) => {
     e.preventDefault();
     submitting(enquiry, async () => {
       try {
         const data = Object.fromEntries(new FormData(enquiry));
+        // Qualification answers travel with the message, so the CRM and WhatsApp both show them.
+        data.message = [data.message, data.budget && 'Budget: ' + data.budget, data.start && 'Start: ' + data.start].filter(Boolean).join('\n');
         await api('/public/leads', { method: 'POST', body: { ...data, source: enquiry.dataset.source || 'enquiry_page' } });
         track('generate_lead', { lead_source: enquiry.dataset.source || 'enquiry_page', service: data.service || '' });
         enquiry.reset();
