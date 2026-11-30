@@ -7,7 +7,7 @@ const { DATA_DIR } = require('./paths');
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 // Admin login stays disabled until VYABARAM_ADMIN_PASSWORD is set on the host.
-const ADMIN_PASSWORD = process.env.VYABARAM_ADMIN_PASSWORD || '';
+const ADMIN_PASSWORD = (process.env.VYABARAM_ADMIN_PASSWORD || '').trim();
 function persistedSecret() {
   const file = path.join(DATA_DIR, 'session.secret');
   fs.mkdirSync(DATA_DIR, { recursive: true });

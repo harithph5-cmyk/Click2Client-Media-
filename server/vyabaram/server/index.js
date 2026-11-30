@@ -308,7 +308,10 @@ async function handleApi(req, res, urlObj) {
         return sendJson(req, res, 429, { error: 'Too many admin login attempts. Try again later.' });
       }
       const b = await readBody(req);
-      if (!ADMIN_PASSWORD || !timingSafeMatch(b.password || '', ADMIN_PASSWORD)) {
+      if (!ADMIN_PASSWORD) {
+        return sendJson(req, res, 503, { error: 'Admin password is not loaded on the server. Redeploy the website after adding VYABARAM_ADMIN_PASSWORD.' });
+      }
+      if (!timingSafeMatch(String(b.password || '').trim(), ADMIN_PASSWORD)) {
         return sendJson(req, res, 401, { error: 'Incorrect admin password' });
       }
       return sendJson(req, res, 200, { token: createToken({ role: 'admin' }, 24 * 60 * 60 * 1000) });
