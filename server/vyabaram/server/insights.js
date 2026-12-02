@@ -1,26 +1,28 @@
 'use strict';
 
+const { isoDateDaysAgo } = require('./db');
+
 function formatINR(num) {
   return '₹' + Number(num || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
-function generateInsights(db, shopId) {
-  const sales30 = db.prepare(`
+async function generateInsights(db, shopId) {
+  const sales30 = await db.prepare(`
     SELECT
       COUNT(*) AS invoice_count,
       COALESCE(SUM(grand_total), 0) AS revenue,
       COALESCE(SUM(tax_total), 0) AS gst_collected
     FROM invoices
-    WHERE shop_id = ? AND bill_status = 'Active' AND invoice_date >= date('now', 'localtime', '-30 days')
-  `).get(shopId);
+    WHERE shop_id = ? AND bill_status = 'Active' AND invoice_date >= ?
+  `).get(shopId, isoDateDaysAgo(30));
 
-  const expenses30 = db.prepare(`
+  const expenses30 = await db.prepare(`
     SELECT COALESCE(SUM(amount), 0) AS total_expenses
     FROM expenses
-    WHERE shop_id = ? AND expense_date >= date('now', 'localtime', '-30 days')
-  `).get(shopId);
+    WHERE shop_id = ? AND expense_date >= ?
+  `).get(shopId, isoDateDaysAgo(30));
 
-  const topProducts = db.prepare(`
+  const topProducts = await db.prepare(`
     SELECT
       ii.product_name,
       SUM(ii.qty) AS total_qty,
@@ -35,14 +37,14 @@ function generateInsights(db, shopId) {
     LIMIT 5
   `).all(shopId);
 
-  const lowStock = db.prepare(`
+  const lowStock = await db.prepare(`
     SELECT id, name, name_ta, stock_qty, low_stock_threshold, purchase_price, unit
     FROM products
     WHERE shop_id = ? AND stock_qty <= low_stock_threshold
     ORDER BY (stock_qty - low_stock_threshold) ASC
   `).all(shopId);
 
-  const paymentSplit = db.prepare(`
+  const paymentSplit = await db.prepare(`
     SELECT payment_mode, COUNT(*) AS cnt, ROUND(SUM(grand_total), 2) AS total
     FROM invoices
     WHERE shop_id = ? AND bill_status = 'Active'
@@ -50,14 +52,14 @@ function generateInsights(db, shopId) {
     ORDER BY total DESC
   `).all(shopId);
 
-  const topExpenseCat = db.prepare(`
+  const topExpenseCat = await db.prepare(`
     SELECT category, ROUND(SUM(amount), 2) AS total
     FROM expenses
-    WHERE shop_id = ? AND expense_date >= date('now', 'localtime', '-30 days')
+    WHERE shop_id = ? AND expense_date >= ?
     GROUP BY category
     ORDER BY total DESC
     LIMIT 1
-  `).get(shopId);
+  `).get(shopId, isoDateDaysAgo(30));
 
   const revenue = Number(sales30.revenue || 0);
   const expenses = Number(expenses30.total_expenses || 0);
@@ -141,22 +143,22 @@ function generateInsights(db, shopId) {
   };
 }
 
-function answerBusinessQuestion(db, shopId, questionRaw, lang = 'en') {
+async function answerBusinessQuestion(db, shopId, questionRaw, lang = 'en') {
   const q = String(questionRaw || '').toLowerCase();
   const isTa = lang === 'ta';
-  const insights = generateInsights(db, shopId);
+  const insights = await generateInsights(db, shopId);
 
   if (q.includes('today') || q.includes('இன்று')) {
-    const today = db.prepare(`
+    const today = await db.prepare(`
       SELECT COUNT(*) AS cnt, COALESCE(SUM(grand_total), 0) AS total
       FROM invoices
-      WHERE shop_id = ? AND bill_status = 'Active' AND invoice_date = date('now', 'localtime')
-    `).get(shopId);
-    const expToday = db.prepare(`
+      WHERE shop_id = ? AND bill_status = 'Active' AND invoice_date = ?
+    `).get(shopId, isoDateDaysAgo(0));
+    const expToday = await db.prepare(`
       SELECT COALESCE(SUM(amount), 0) AS total
       FROM expenses
-      WHERE shop_id = ? AND expense_date = date('now', 'localtime')
-    `).get(shopId);
+      WHERE shop_id = ? AND expense_date = ?
+    `).get(shopId, isoDateDaysAgo(0));
     return isTa
       ? `இன்றைய விற்பனை: ${today.cnt} பில்களில் ${formatINR(today.total)}. இன்றைய செலவு: ${formatINR(expToday.total)}.`
       : `Today's sales stand at ${formatINR(today.total)} across ${today.cnt} bill(s), with ${formatINR(expToday.total)} in expenses recorded today.`;
@@ -173,11 +175,11 @@ function answerBusinessQuestion(db, shopId, questionRaw, lang = 'en') {
   }
 
   if (q.includes('gst') || q.includes('tax') || q.includes('வரி')) {
-    const gst = db.prepare(`
+    const gst = await db.prepare(`
       SELECT COALESCE(SUM(cgst_total),0) AS cgst, COALESCE(SUM(sgst_total),0) AS sgst, COALESCE(SUM(igst_total),0) AS igst, COALESCE(SUM(tax_total),0) AS total
       FROM invoices
-      WHERE shop_id = ? AND bill_status = 'Active' AND invoice_date >= date('now', 'localtime', '-30 days')
-    `).get(shopId);
+      WHERE shop_id = ? AND bill_status = 'Active' AND invoice_date >= ?
+    `).get(shopId, isoDateDaysAgo(30));
     return isTa
       ? `கடந்த 30 நாட்களில் வசூலிக்கப்பட்ட மொத்த GST: ${formatINR(gst.total)} (CGST: ${formatINR(gst.cgst)}, SGST: ${formatINR(gst.sgst)}, IGST: ${formatINR(gst.igst)}).`
       : `Last 30 days GST collected: ${formatINR(gst.total)} (CGST: ${formatINR(gst.cgst)}, SGST: ${formatINR(gst.sgst)}, IGST: ${formatINR(gst.igst)}).`;

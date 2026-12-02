@@ -3,6 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { pgStore, sqliteStore, createPool, preparePostgres } = require('./store');
+const sheets = require('./sheets');
 const { hashPassword, IS_PROD } = require('./auth');
 
 const { DATA_DIR } = require('./paths');
@@ -12,22 +14,41 @@ if (!fs.existsSync(DATA_DIR)) {
 
 const DB_PATH = process.env.VYABARAM_DB_PATH || path.join(DATA_DIR, 'vyabaram.db');
 
-let dbInstance = null;
+let opening = null;
+let testPool = null;
+const usePool = (pool) => { testPool = pool; };
 
-function getDb() {
-  if (dbInstance) return dbInstance;
+function openSqlite() {
   const db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   initSchema(db);
   ensureColumn(db, 'invoices', 'client_ref', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS invoices_client_ref ON invoices (shop_id, client_ref)');
-  const shouldSeed = process.env.SEED_DEMO_DATA === 'true';
-  if (shouldSeed) {
-    seedIfEmpty(db);
-  }
-  dbInstance = db;
   return db;
+}
+
+async function open() {
+  const url = (process.env.VYABARAM_DATABASE_URL || '').trim();
+  let store;
+  if (url || testPool) {
+    const pool = testPool || createPool(url);
+    await preparePostgres(pool, SCHEMA, DB_PATH, openSqlite);
+    store = pgStore(pool);
+  } else {
+    const raw = openSqlite();
+    if (process.env.SEED_DEMO_DATA === 'true') seedIfEmpty(raw);
+    store = sqliteStore(raw);
+  }
+  await sheets.start(store);
+  return store;
+}
+
+// A failed start is retried on the next request. With Postgres configured there is
+// deliberately no fallback to the file: bills must never split across two stores.
+function getDb() {
+  opening ||= open().catch((err) => { opening = null; throw err; });
+  return opening;
 }
 
 function ensureColumn(db, table, column, definition) {
@@ -50,8 +71,7 @@ function isoDateDaysAhead(daysAhead) {
   return isoDateDaysAgo(-daysAhead);
 }
 
-function initSchema(db) {
-  db.exec(`
+const SCHEMA = `
     CREATE TABLE IF NOT EXISTS shops (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       business_name TEXT NOT NULL,
@@ -236,7 +256,10 @@ function initSchema(db) {
       pending_txn_id TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
-  `);
+`;
+
+function initSchema(db) {
+  db.exec(SCHEMA);
 
   // Safe migrations for existing single-tenant databases
   for (const tbl of ['suppliers', 'products', 'stock_movements', 'customers', 'invoices', 'expenses', 'subscription_payments']) {
@@ -440,4 +463,4 @@ function seedIfEmpty(db) {
   insSub.run(null, 'Madurai Famous Bakery & Sweets', 'Selvam R.', '9789011445', '', 'Anna Nagar, Madurai', 'UPI', isoDateDaysAgo(5), isoDateDaysAhead(25));
 }
 
-module.exports = { getDb, isoDateDaysAgo, isoDateDaysAhead };
+module.exports = { getDb, usePool, isoDateDaysAgo, isoDateDaysAhead };

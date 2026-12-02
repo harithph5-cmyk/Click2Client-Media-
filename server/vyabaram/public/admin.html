@@ -208,6 +208,7 @@
 
   <main class="wrap" id="adminMain" hidden>
     <div class="kpi-row" id="adminKpis"></div>
+    <div class="muted" id="storageNote" style="margin-bottom:10px"></div>
 
     <div class="card" style="margin-bottom:20px">
       <h2 style="font-size:16px">Create Shop Account</h2>
@@ -378,7 +379,8 @@
           <div class="kpi" style="border-top-color:#d97706"><label>Monthly Revenue (Verified)</label><div class="val">₹${Number(st.monthly_revenue || 0).toLocaleString('en-IN')}</div></div>
         `;
         renderTable(allSubs);
-        const { shops = [] } = await adminFetch('/vyabaram/api/admin/shops');
+        const { shops = [], storage, sheets_copy } = await adminFetch('/vyabaram/api/admin/shops');
+        document.getElementById('storageNote').textContent = `Records saved in: ${storage === 'postgres' ? 'Postgres database' : 'server file (database not set up yet)'} · Google Sheets copy: ${sheets_copy ? 'on' : 'off'}`;
         document.getElementById('shopTableBody').innerHTML = shops.map(s =>
           `<tr><td>${esc(s.business_name)}</td><td>${esc(s.owner_name)}</td><td>${esc(s.phone)}</td><td>${esc(s.subscription_valid_until)}</td><td><button type="button" class="btn-sm btn-approve" onclick="resetPassword(${Number(s.id)}, '${Number(s.phone)}')">Reset Password</button></td></tr>`
         ).join('') || '<tr><td colspan="5" class="muted">No shop accounts yet.</td></tr>';

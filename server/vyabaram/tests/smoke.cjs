@@ -24,7 +24,30 @@ async function req(baseUrl, pathname, options = {}) {
   return { status: res.status, json, text, headers: res.headers };
 }
 
+// VYABARAM_TEST_PGLITE=<path to the @electric-sql/pglite folder> runs the same checks on Postgres.
+async function usePglite() {
+  const dir = process.env.VYABARAM_TEST_PGLITE;
+  if (!dir) return;
+  const { PGlite } = require(path.join(dir, 'dist', 'index.cjs'));
+  const pg = new PGlite({ parsers: { 1700: Number, 20: Number } });
+  let free = Promise.resolve(); // PGlite is one connection: hand it to one transaction at a time
+  const query = async (sql, params) => {
+    const r = await pg.query(sql, params);
+    return { rows: r.rows, rowCount: r.affectedRows || r.rows.length };
+  };
+  require('../server/db').usePool({
+    query: (sql, params) => free.then(() => query(sql, params)),
+    connect: () => {
+      let release;
+      const turn = free;
+      free = new Promise(resolve => { release = resolve; });
+      return turn.then(() => ({ query, release }));
+    }
+  });
+}
+
 async function run() {
+  await usePglite();
   const server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
