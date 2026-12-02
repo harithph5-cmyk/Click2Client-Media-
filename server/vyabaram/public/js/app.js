@@ -85,6 +85,18 @@
     }
   }
 
+  // On phones each table row is shown as a card, so every cell needs its column name.
+  new MutationObserver(() => {
+    contentEl.querySelectorAll('table').forEach(table => {
+      const heads = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim());
+      table.querySelectorAll('tbody tr').forEach(row => {
+        [...row.cells].forEach((cell, i) => {
+          if (cell.colSpan === 1 && heads[i]) cell.dataset.label = heads[i];
+        });
+      });
+    });
+  }).observe(contentEl, { childList: true, subtree: true });
+
   // ==================== DASHBOARD ====================
   async function renderDashboard() {
     const data = await request('/vyabaram/api/dashboard');
@@ -410,6 +422,8 @@
             </div>
           </details>
 
+          <button type="button" class="mobile-bill-bar" id="mobileBillBar" hidden></button>
+
           <button type="button" class="btn btn-primary" id="saveInvoiceBtn" style="width:100%;margin-top:14px;padding:13px;font-size:15px">
             ✓ ${escapeHtml(t('save_invoice'))}
           </button>
@@ -420,6 +434,8 @@
     const searchInp = document.getElementById('posSearch');
     const taxModeSel = document.getElementById('billTaxMode');
     const saveBtn = document.getElementById('saveInvoiceBtn');
+    // the shortcut bar is not needed once the Save button is on screen
+    new IntersectionObserver(([e]) => document.getElementById('mobileBillBar')?.classList.toggle('at-bill', e.isIntersecting)).observe(saveBtn);
 
     function handleBarcodeLookup(codeRaw) {
       const code = String(codeRaw || '').trim().toLowerCase();
@@ -542,6 +558,10 @@
         <div class="summary-row total"><span>Total</span><span>${formatINR(grand)}</span></div>
       `;
       saveBtn.textContent = `✓ ${t('save_invoice')} · ${formatINR(grand)}`;
+      const bar = document.getElementById('mobileBillBar');
+      bar.hidden = state.billItems.length === 0;
+      bar.textContent = `🧾 ${state.billItems.length} item(s) · ${formatINR(grand)} — View bill ↓`;
+      bar.onclick = () => saveBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     searchInp.addEventListener('input', e => {
