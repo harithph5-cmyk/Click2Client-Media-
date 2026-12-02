@@ -17,7 +17,11 @@ const {
   verifyToken,
   extractBearer,
   checkRateLimit,
-  securityHeaders
+  securityHeaders,
+  isLocked,
+  recordFailure,
+  clearFailures,
+  passwordVersion
 } = require('./auth');
 
 const PORT = Number(process.env.PORT || 4100);
@@ -37,7 +41,7 @@ const MIME_TYPES = {
 };
 
 function clientIp(req) {
-  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  return String(req.ip || req.socket.remoteAddress || 'unknown');
 }
 
 function isHttpsRequest(req) {
@@ -79,6 +83,19 @@ function readBody(req) {
     });
     req.on('error', reject);
   });
+}
+
+// All-or-nothing writes. fn must be synchronous.
+function transaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 function sanitizeShop(row) {
@@ -287,18 +304,27 @@ async function handleApi(req, res, urlObj) {
 
     // ==================== SHOP AUTHENTICATION ====================
     if (method === 'POST' && pathname === '/api/auth/login') {
-      if (!checkRateLimit(`login:${clientIp(req)}`, 20)) {
+      if (!checkRateLimit(`login:${clientIp(req)}`, 60)) {
         return sendJson(req, res, 429, { error: 'Too many login attempts. Please wait 15 minutes.' });
       }
       const b = await readBody(req);
       const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
       const password = String(b.password || '');
+      const ip = clientIp(req);
+      const lockedMsg = { error: 'Too many wrong passwords. Try again after 15 minutes, or ask your Vyabaram admin to reset the password.' };
+      if (isLocked(phone, ip)) return sendJson(req, res, 429, lockedMsg);
       const row = db.prepare('SELECT * FROM shops WHERE phone = ?').get(phone);
       if (!row || !verifyPassword(password, row.password_hash)) {
-        return sendJson(req, res, 401, { error: 'Invalid mobile number or password' });
+        const left = recordFailure(phone, ip);
+        if (left === 0) {
+          console.warn(`[Vyabaram] login locked: mobile ending ${phone.slice(-4)} from ${ip}`);
+          return sendJson(req, res, 429, lockedMsg);
+        }
+        return sendJson(req, res, 401, { error: `Invalid mobile number or password${left === 1 ? '. 1 attempt left before a 15-minute lock.' : ''}` });
       }
+      clearFailures(phone, ip);
       const shop = sanitizeShop(row);
-      const token = createToken({ role: 'shop', shopId: shop.id });
+      const token = createToken({ role: 'shop', shopId: shop.id, pv: passwordVersion(row.password_hash) });
       return sendJson(req, res, 200, { token, shop });
     }
 
@@ -370,6 +396,7 @@ async function handleApi(req, res, urlObj) {
         if (password.length < 6) return sendJson(req, res, 400, { error: 'Password must be at least 6 characters' });
         const info = db.prepare('UPDATE shops SET password_hash = ? WHERE id = ?').run(hashPassword(password), Number(resetMatch[1]));
         if (!info.changes) return sendJson(req, res, 404, { error: 'Shop not found' });
+        clearFailures(db.prepare('SELECT phone FROM shops WHERE id = ?').get(Number(resetMatch[1])).phone);
         return sendJson(req, res, 200, { reset: true });
       }
 
@@ -459,10 +486,11 @@ async function handleApi(req, res, urlObj) {
       return sendJson(req, res, 401, { error: 'Please sign in to your Vyabaram shop account' });
     }
     const shopId = Number(shopPayload.shopId);
-    const shopProfile = getShopProfile(db, shopId);
-    if (!shopProfile) {
-      return sendJson(req, res, 401, { error: 'Shop account not found' });
+    const shopRow = db.prepare('SELECT * FROM shops WHERE id = ?').get(shopId);
+    if (!shopRow || shopPayload.pv !== passwordVersion(shopRow.password_hash)) {
+      return sendJson(req, res, 401, { error: 'Please sign in to your Vyabaram shop account' });
     }
+    const shopProfile = sanitizeShop(shopRow);
 
     if (method === 'GET' && pathname === '/api/auth/me') {
       return sendJson(req, res, 200, { shop: shopProfile });
@@ -690,6 +718,11 @@ async function handleApi(req, res, urlObj) {
 
     if (method === 'POST' && pathname === '/api/invoices') {
       const b = await readBody(req);
+      const clientRef = String(b.client_ref || '').slice(0, 64) || null;
+      const earlier = clientRef && db.prepare('SELECT * FROM invoices WHERE shop_id = ? AND client_ref = ?').get(shopId, clientRef);
+      if (earlier) {
+        return sendJson(req, res, 200, { invoice: earlier, items: db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?').all(earlier.id) });
+      }
       const items = Array.isArray(b.items) ? b.items : [];
       if (items.length === 0) {
         return sendJson(req, res, 400, { error: 'At least one line item is required' });
@@ -717,6 +750,7 @@ async function handleApi(req, res, urlObj) {
         : String(b.payment_breakdown || '');
       const offerLabel = String(b.offer_label || '').trim();
 
+      const invoiceId = transaction(db, () => {
       const invInfo = db.prepare(`
         INSERT INTO invoices (
           shop_id, invoice_no, customer_name, customer_phone, customer_gstin,
@@ -731,6 +765,7 @@ async function handleApi(req, res, urlObj) {
       );
 
       const invoiceId = invInfo.lastInsertRowid;
+      if (clientRef) db.prepare('UPDATE invoices SET client_ref = ? WHERE id = ?').run(clientRef, invoiceId);
       const insertItem = db.prepare(`
         INSERT INTO invoice_items (invoice_id, product_id, product_name, hsn_code, unit, qty, unit_price, gst_rate, taxable_amount, tax_amount, line_total)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -748,6 +783,8 @@ async function handleApi(req, res, urlObj) {
           logMove.run(shopId, ci.product_id, -ci.qty, 'SALE', `Invoice ${invoiceNo}`);
         }
       }
+      return invoiceId;
+      });
 
       const invoice = db.prepare('SELECT * FROM invoices WHERE id = ? AND shop_id = ?').get(invoiceId, shopId);
       const savedItems = db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?').all(invoiceId);
@@ -776,6 +813,7 @@ async function handleApi(req, res, urlObj) {
         : Number(b.refund_amount !== undefined ? b.refund_amount : inv.amount_paid);
       const replacementNote = String(b.replacement_note || '').trim();
 
+      transaction(db, () => {
       const items = db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?').all(id);
       const restoreStock = db.prepare('UPDATE products SET stock_qty = stock_qty + ? WHERE id = ? AND shop_id = ?');
       const logMove = db.prepare('INSERT INTO stock_movements (shop_id, product_id, change_qty, type, reason) VALUES (?, ?, ?, ?, ?)');
@@ -796,6 +834,7 @@ async function handleApi(req, res, urlObj) {
         INSERT INTO bill_adjustments (invoice_id, action_type, reason, refund_amount, replacement_note)
         VALUES (?, ?, ?, ?, ?)
       `).run(id, newBillStatus, reason, refundAmount, replacementNote);
+      });
 
       const updated = db.prepare('SELECT * FROM invoices WHERE id = ? AND shop_id = ?').get(id, shopId);
       const adjustments = db.prepare('SELECT * FROM bill_adjustments WHERE invoice_id = ? ORDER BY id DESC').all(id);

@@ -75,6 +75,16 @@ async function run() {
     assert.equal((await reset(shopId, 'newpass123', boss)).status, 200);
     assert.equal(await login(shopB.password), 401);
     assert.equal(await login('newpass123'), 200);
+    assert.equal((await req(baseUrl, '/api/products', { headers: headersB })).status, 401); // reset signed B out
+    headersB.Authorization = `Bearer ${(await req(baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify({ phone: shopB.phone, password: 'newpass123' }) })).json.token}`;
+
+    // 20 simultaneous wrong passwords: 2 refusals, then locked, even for the right password
+    const burst = await Promise.all(Array.from({ length: 20 }, () => login('wrong-guess')));
+    assert.deepEqual([burst.filter(s => s === 401).length, burst.filter(s => s === 429).length], [2, 18]);
+    assert.equal(await login('newpass123'), 429);
+    assert.equal((await reset(shopId, 'newpass456', boss)).status, 200);
+    assert.equal(await login('newpass456'), 200);
+    headersB.Authorization = `Bearer ${(await req(baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify({ phone: shopB.phone, password: 'newpass456' }) })).json.token}`;
 
     // 4. Shop A creates product & GST invoice -> verify Shop B sees ZERO of Shop A's data
     const prodA = await req(baseUrl, '/api/products', {
@@ -125,6 +135,30 @@ async function run() {
 
     const prodsAAfter = await req(baseUrl, '/api/products', { headers: headersA });
     assert.equal(prodsAAfter.json.products[0].stock_qty, 20);
+
+    // Same bill sent 10 times at once is saved once and takes stock once
+    const sale = JSON.stringify({ client_ref: 'bill-ref-1', items: [{ product_id: prodId, product_name: 'Rice', qty: 3, unit_price: 10 }] });
+    const sent = await Promise.all(Array.from({ length: 10 }, () => req(baseUrl, '/api/invoices', { method: 'POST', headers: headersA, body: sale })));
+    assert.equal(new Set(sent.map(r => r.json.invoice.id)).size, 1);
+    assert.equal((await req(baseUrl, '/api/products', { headers: headersA })).json.products[0].stock_qty, 17);
+
+    // 10 shops billing at the same time: every shop sees its own bills only
+    const shops = await Promise.all(Array.from({ length: 10 }, async (_, i) => {
+      const account = { business_name: `Load ${i}`, owner_name: 'O', phone: `97000000${10 + i}`, password: 'loadpass1' };
+      await req(baseUrl, '/api/admin/shops', { method: 'POST', headers: boss, body: JSON.stringify(account) });
+      const { json } = await req(baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify(account) });
+      return { name: account.business_name, headers: { Authorization: `Bearer ${json.token}` } };
+    }));
+    await Promise.all(shops.flatMap(s => Array.from({ length: 5 }, (_, n) => req(baseUrl, '/api/invoices', {
+      method: 'POST', headers: s.headers,
+      body: JSON.stringify({ client_ref: `r${n}`, customer_name: s.name, items: [{ product_name: 'x', qty: 1, unit_price: 5 }] })
+    }))));
+    for (const s of shops) {
+      const { invoices } = (await req(baseUrl, '/api/invoices', { headers: s.headers })).json;
+      assert.equal(invoices.length, 5);
+      assert.ok(invoices.every(i => i.customer_name === s.name));
+      assert.equal(new Set(invoices.map(i => i.invoice_no)).size, 5);
+    }
 
     // 6. ₹149 Subscription payment -> Pending Verification -> Admin Approve
     const badSub = await req(baseUrl, '/api/subscriptions/pay', {

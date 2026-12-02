@@ -94,7 +94,47 @@ function securityHeaders(isHttps = false) {
   return headers;
 }
 
+// Wrong-password lockout. Per mobile+IP, so a stranger can't easily lock the owner out; plus a
+// higher per-mobile cap against guessing from many IPs.
+// ponytail: in memory, cleared on restart and per process; move to the database if the app runs on several.
+const LOCK_MS = 15 * 60 * 1000;
+const failures = new Map();
+const lockKeys = (phone, ip) => [[`${phone}|${ip}`, 3], [`${phone}|*`, 15]];
+
+function isLocked(phone, ip) {
+  return lockKeys(phone, ip).some(([key, max]) => {
+    const f = failures.get(key);
+    if (f && Date.now() > f.until) failures.delete(key);
+    return failures.has(key) && f.count >= max;
+  });
+}
+
+/** Records a wrong password and returns how many tries this device has left. */
+function recordFailure(phone, ip) {
+  const [left] = lockKeys(phone, ip).map(([key, max]) => {
+    const f = failures.get(key) || { count: 0 };
+    f.count += 1;
+    f.until = Date.now() + LOCK_MS;
+    failures.set(key, f);
+    return Math.max(0, max - f.count);
+  });
+  return left;
+}
+
+function clearFailures(phone, ip) {
+  for (const key of failures.keys()) {
+    if (ip ? key === `${phone}|${ip}` || key === `${phone}|*` : key.startsWith(`${phone}|`)) failures.delete(key);
+  }
+}
+
+// Changes whenever the password does, so a reset signs out every device.
+const passwordVersion = (storedHash) => crypto.createHash('sha256').update(String(storedHash)).digest('hex').slice(0, 16);
+
 module.exports = {
+  isLocked,
+  recordFailure,
+  clearFailures,
+  passwordVersion,
   IS_PROD,
   ADMIN_PASSWORD,
   hashPassword,

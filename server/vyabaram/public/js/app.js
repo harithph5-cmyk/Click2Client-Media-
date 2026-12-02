@@ -584,9 +584,7 @@
 
     async function finalizeAndSaveBill(grand) {
       try {
-        const res = await request('/vyabaram/api/invoices', {
-          method: 'POST',
-          body: JSON.stringify({
+        const body = JSON.stringify({
             customer_id: null,
             customer_name: 'Walk-in Customer',
             customer_phone: '',
@@ -599,8 +597,14 @@
             invoice_date: document.getElementById('billDate').value,
             notes: document.getElementById('billNotes').value.trim(),
             items: state.billItems
-          })
         });
+        // same bill sent again (double tap, lost network) keeps its ID, so it is saved once
+        if (state.pendingBill?.body !== body) state.pendingBill = { body, ref: crypto.randomUUID() };
+        const res = await request('/vyabaram/api/invoices', {
+          method: 'POST',
+          body: JSON.stringify({ ...JSON.parse(body), client_ref: state.pendingBill.ref })
+        });
+        state.pendingBill = null;
         state.billItems = [];
         closeModal();
         toast(`Bill ${res.invoice.invoice_no} saved!`);

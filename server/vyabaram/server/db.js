@@ -20,6 +20,8 @@ function getDb() {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   initSchema(db);
+  ensureColumn(db, 'invoices', 'client_ref', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS invoices_client_ref ON invoices (shop_id, client_ref)');
   const shouldSeed = process.env.SEED_DEMO_DATA === 'true';
   if (shouldSeed) {
     seedIfEmpty(db);

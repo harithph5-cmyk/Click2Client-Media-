@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vyabaram-app-v3';
+const CACHE_NAME = 'vyabaram-app-v4';
 const APP_SHELL = [
   '/vyabaram/',
   '/vyabaram/index.html',
